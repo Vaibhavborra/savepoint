@@ -13,10 +13,12 @@ import { Shelf, useEntry, useEntryMutation, useRequireAuth } from '../components
 import { ListCard, ReviewList } from '../components/cards';
 import { useOverlay, type LogTarget } from '../components/Overlays';
 import { Icon } from '../components/Icon';
+import { useCoverTint, usePageTint } from '../lib/color';
 
 function Backdrop({ g }: { g: G }) {
   const [ready, setReady] = useState(false);
-  const id = g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id;
+  // Clean key art first (no baked-in logo or text), then a real screenshot, then any other art.
+  const id = g.artworks?.find((a) => a.artwork_type === 2)?.image_id ?? g.screenshots?.[0]?.image_id ?? g.artworks?.[0]?.image_id;
   if (!id) return <div className="backdrop none" />;
   return (
     <div className="backdrop">
@@ -205,6 +207,7 @@ export default function Game() {
   const lists = useQuery({ queryKey: ['lists-with', g?.id], queryFn: () => listsWithGame(g!.id), enabled: !!g });
   const [tab, setTab] = useState<'about' | 'details'>('about');
   const [more, setMore] = useState(false);
+  usePageTint(useCoverTint(g?.cover?.image_id));
 
   if (q.isLoading) return <Spinner />;
   if (q.isError) return <div className="wrap page"><Empty icon="alert" title="Couldn’t load this game">{(q.error as Error).message}</Empty></div>;
@@ -218,6 +221,7 @@ export default function Game() {
 
   return (
     <>
+      <div className="game-ambient" aria-hidden="true" />
       <Backdrop g={g} />
       <div className="wrap" style={{ paddingBottom: 96 }}>
         <div className="game-layout">

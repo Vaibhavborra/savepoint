@@ -61,14 +61,14 @@ export function Icon({ name, className, title }: { name: keyof typeof paths | st
   );
 }
 
+// A save crystal: the glowing marker games use for a save point. Drawn in currentColor so it
+// picks up the colour of whatever page you're on.
 export function Logo() {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M14 10h26l10 10v34H14z" fill="#ff5a47" />
-      <rect x="21" y="10" width="17" height="13" rx="2" fill="#111113" />
-      <rect x="32" y="13" width="3.5" height="7" rx="1" fill="#ff5a47" />
-      <rect x="20" y="33" width="24" height="21" rx="2.5" fill="#111113" />
-      <path d="M25 40h14M25 46h9" stroke="#ff5a47" strokeWidth="2.2" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1.5 19.5 12 12 22.5 4.5 12Z" fill="currentColor" opacity="0.28" />
+      <path d="M12 1.5 19.5 12 12 22.5 4.5 12Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 6.2 16 12l-4 5.8L8 12Z" fill="currentColor" />
     </svg>
   );
 }

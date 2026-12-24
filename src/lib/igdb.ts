@@ -10,6 +10,14 @@ if (MOCK) import('./mock').then((m) => { mockImg = m.mockImg; });
 export async function igdb<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
   if (MOCK) { const m = await import('./mock'); mockImg = m.mockImg; await new Promise((r) => setTimeout(r, 150)); return m.mockIgdb(action, params) as T; }
   if (!configured) throw new ApiError('Savepoint is not connected to its backend yet.');
+  // Local development against a locally served edge function.
+  const local = import.meta.env.DEV ? import.meta.env.VITE_FUNCTIONS_URL : undefined;
+  if (local) {
+    const r = await fetch(local, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
+    const j = await r.json();
+    if (!r.ok) throw new ApiError(j.error ?? 'Game data is temporarily unavailable.');
+    return j.data as T;
+  }
   const { data, error } = await supabase.functions.invoke('igdb', { body: { action, params } });
   if (error) {
     let msg = 'Game data is temporarily unavailable.';
@@ -22,6 +30,9 @@ export async function igdb<T>(action: string, params: Record<string, unknown> = 
 export type ImgSize = 'cover_small' | 'cover_big' | 'cover_big_2x' | 'screenshot_med' | 'screenshot_big' | 'screenshot_huge' | '720p' | '1080p' | 'thumb';
 export const img = (id: string | null | undefined, size: ImgSize = 'cover_big') =>
   !id ? null : MOCK && mockImg ? mockImg(id) : `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
+// Logos keep their transparency as PNG.
+export const logo = (id: string | null | undefined) =>
+  !id ? null : `https://images.igdb.com/igdb/image/upload/t_logo_med_2x/${id}.png`;
 
 export const year = (g: Pick<Game, 'first_release_date'>) =>
   g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null;

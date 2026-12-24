@@ -17,7 +17,7 @@ const FULL = [
   LITE, 'summary', 'storyline', 'genres.name', 'genres.id', 'themes.name', 'game_modes.name',
   'player_perspectives.name', 'platforms.name', 'platforms.abbreviation', 'platforms.id',
   'involved_companies.company.name', 'involved_companies.developer', 'involved_companies.publisher',
-  'screenshots.image_id', 'artworks.image_id', 'videos.video_id', 'videos.name',
+  'screenshots.image_id', 'artworks.image_id', 'artworks.artwork_type', 'videos.video_id', 'videos.name',
   'similar_games.name', 'similar_games.slug', 'similar_games.cover.image_id', 'similar_games.first_release_date',
   'franchises.name', 'collections.name', 'parent_game.name', 'parent_game.slug',
   'aggregated_rating', 'aggregated_rating_count', 'alternative_names.name',
@@ -123,12 +123,12 @@ async function igdb(endpoint: string, body: string): Promise<any[]> {
 }
 
 // Main games only (no DLC, bundles, ports) with a fallback for older field names.
-async function mainGames(where: string, rest: string) {
+async function mainGames(where: string, rest: string, fields = LITE) {
   const variants = ['game_type = (0,4,8,9,10)', 'category = (0,4,8,9,10)', ''];
   let last: unknown;
   for (const v of variants) {
     const w = [where, v, 'version_parent = null'].filter(Boolean).join(' & ');
-    try { return await igdb('games', `fields ${LITE}; where ${w}; ${rest}`); } catch (e) { last = e; }
+    try { return await igdb('games', `fields ${fields}; where ${w}; ${rest}`); } catch (e) { last = e; }
   }
   throw last;
 }
@@ -170,6 +170,76 @@ function filters(p: any) {
   return f;
 }
 
+// "Trending this week": recent releases (last ~100 days) ranked by what people are doing with them
+// right now: IGDB's playing, page-visit and want-to-play signals plus hype, decayed by age so the
+// list keeps moving. All-time giants never qualify because they are not new.
+async function trendingNow(): Promise<any[]> {
+  const t = now();
+  const cand = await mainGames(
+    `first_release_date > ${t - 100 * 86400} & first_release_date < ${t} & cover != null & (hypes > 0 | total_rating_count > 0)`,
+    'sort hypes desc; limit 200;', LITE + ',hypes');
+  if (!cand.length) return [];
+  const pop = await igdb('popularity_primitives',
+    `fields game_id,popularity_type,value; where game_id = (${cand.map((g) => g.id).join(',')}) & popularity_type = (1,2,3); limit 500;`).catch(() => []);
+  const sig: Record<string, Map<number, number>> = { 1: new Map(), 2: new Map(), 3: new Map(), h: new Map() };
+  for (const r of pop) sig[r.popularity_type]?.set(r.game_id, r.value);
+  for (const g of cand) if (g.hypes) sig.h.set(g.id, g.hypes);
+  // Percentile within the candidate pool, so one huge number can't drown everything else.
+  const pct = (m: Map<number, number>) => {
+    const out = new Map<number, number>();
+    [...m.entries()].sort((a, b) => a[1] - b[1]).forEach(([id], i, arr) => out.set(id, (i + 1) / arr.length));
+    return out;
+  };
+  const P = { 1: pct(sig[1]), 2: pct(sig[2]), 3: pct(sig[3]), h: pct(sig.h) };
+  const scored = cand.map((g) => {
+    const age = (t - g.first_release_date) / 86400;
+    const coverage = [1, 2, 3].filter((k) => sig[k].has(g.id)).length;
+    const base = 0.3 * (P[3].get(g.id) ?? 0) + 0.2 * (P[1].get(g.id) ?? 0) + 0.2 * (P[2].get(g.id) ?? 0) + 0.3 * (P.h.get(g.id) ?? 0);
+    return { g, score: base * Math.pow(0.5, age / 75) * (coverage >= 2 ? 1 : 0.6) };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(({ g }) => { const { hypes: _h, ...rest } = g; return rest; });
+}
+
+// Showcase for the home page: the hottest new games that have clean key art (no baked-in logo),
+// paired with their transparent logo when IGDB has one. Order rotates daily.
+async function featured(trending: any[]) {
+  const pool = trending.slice(0, 16);
+  if (!pool.length) return [];
+  const art = await igdb('artworks',
+    `fields game,artwork_type,image_id,width,height; where game = (${pool.map((g) => g.id).join(',')}) & artwork_type = (2,5,7) & width >= 1000; limit 300;`).catch(() => []);
+  const by = new Map<number, { key?: any; logo?: any }>();
+  for (const a of art) {
+    const e = by.get(a.game) ?? {};
+    if (a.artwork_type === 2 && a.width >= 1600 && a.width / a.height >= 1.3 && a.width / a.height <= 2.6) {
+      if (!e.key || a.width > e.key.width) e.key = a;
+    } else if (a.artwork_type === 5 || a.artwork_type === 7) {
+      if (!e.logo || (a.artwork_type === 5 && e.logo.artwork_type !== 5)) e.logo = a;
+    }
+    by.set(a.game, e);
+  }
+  const picks = pool.filter((g) => by.get(g.id)?.key).slice(0, 7);
+  if (!picks.length) return [];
+  const detail = await igdb('games',
+    `fields genres.name,platforms.abbreviation,involved_companies.company.name,involved_companies.developer; where id = (${picks.map((g) => g.id).join(',')}); limit 10;`).catch(() => []);
+  const info = new Map(detail.map((d) => [d.id, d]));
+  const day = Math.floor(now() / 86400);
+  const out = picks.map((g) => {
+    const d: any = info.get(g.id) ?? {};
+    const dev = (d.involved_companies ?? []).find((c: any) => c.developer)?.company?.name ?? null;
+    return {
+      game: g,
+      art: by.get(g.id)!.key.image_id,
+      logo: by.get(g.id)!.logo?.image_id ?? null,
+      genres: (d.genres ?? []).slice(0, 2).map((x: any) => x.name),
+      platforms: (d.platforms ?? []).map((x: any) => x.abbreviation).filter(Boolean).slice(0, 5),
+      developer: dev,
+    };
+  });
+  const k = day % out.length;
+  return [...out.slice(k), ...out.slice(0, k)];
+}
+
 async function browse(p: any) {
   const sort = ['trending', 'popular', 'top', 'new', 'upcoming', 'name'].includes(p.sort) ? p.sort : 'popular';
   const page = int(p.page ?? 0, 0, 200);
@@ -180,10 +250,9 @@ async function browse(p: any) {
 
   if (sort === 'trending' && !narrowed) {
     try {
-      const pop = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = 3; sort value desc; limit ${limit}; offset ${offset};`);
-      const list = await byIds(pop.map((x) => x.game_id));
-      if (list.length) return list;
-    } catch { /* fall through to hype-based trending */ }
+      const list = (await trendingNow()).slice(offset, offset + limit);
+      if (list.length || offset > 0) return list;
+    } catch { /* fall through to the simpler rating-count trending */ }
   }
   const t = now();
   switch (sort) {
@@ -289,17 +358,20 @@ async function run(action: string, p: any): Promise<unknown> {
     }
     case 'home': {
       const t = now();
-      const [trending, top, upcoming, recent] = await Promise.all([
-        browse({ sort: 'trending' }),
+      const [hot, top, upcoming, calendar] = await Promise.all([
+        trendingNow().catch(() => browse({ sort: 'trending' })),
         mainGames('total_rating_count >= 300 & cover != null', 'sort total_rating desc; limit 24;'),
         mainGames(`first_release_date > ${t} & cover != null`, 'sort hypes desc; limit 18;'),
-        mainGames(`first_release_date < ${t} & first_release_date > ${t - 120 * 86400} & cover != null & (hypes > 5 | total_rating_count > 5)`, 'sort hypes desc; limit 18;'),
+        // Release calendar: the most anticipated games of the next six months, in date order.
+        mainGames(`first_release_date > ${t} & first_release_date < ${t + 183 * 86400} & cover != null & hypes > 2`,
+          'sort hypes desc; limit 60;', LITE + ',platforms.abbreviation')
+          .then((list) => list.sort((a, b) => a.first_release_date - b.first_release_date).slice(0, 30)),
       ]);
-      // A wide piece of art for the landing page, from the top trending games that have one.
-      const art = await igdb('artworks', `fields image_id,game.name,game.slug; where game = (${trending.slice(0, 12).map((g) => g.id).join(',') || 0}) & width >= 1600; limit 12;`).catch(() => []);
-      const all = [...trending, ...top, ...upcoming, ...recent];
+      const trending = hot.slice(0, 24);
+      const feature = await featured(hot).catch(() => []);
+      const all = [...trending, ...top, ...upcoming, ...calendar];
       await remember(all);
-      return { trending, top, upcoming, recent, art };
+      return { trending, top, upcoming, calendar, featured: feature, recent: trending, art: [] };
     }
     case 'meta': {
       const [genres, platforms] = await Promise.all([

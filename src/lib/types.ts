@@ -1,4 +1,4 @@
-export type Img = { image_id: string };
+export type Img = { image_id: string; artwork_type?: number };
 
 export interface Game {
   id: number;

@@ -10,6 +10,7 @@ import { gameQuery } from '../lib/queries';
 import type { Entry, Status } from '../lib/types';
 import { Cover, Stars } from './ui';
 import { Icon } from './Icon';
+import { coverTint, rgb } from '../lib/color';
 
 export function useRequireAuth() {
   const { session } = useAuth();
@@ -102,16 +103,24 @@ function QuickActions({ game }: { game: CardGame }) {
   );
 }
 
-export function Poster({ game, rank, title, meta, eager, quick = true }: { game: CardGame; rank?: number; title?: boolean; meta?: React.ReactNode; eager?: boolean; quick?: boolean }) {
+export function Poster({ game, rank, title, meta, eager, quick = true, onHover }: { game: CardGame; rank?: number; title?: boolean; meta?: React.ReactNode; eager?: boolean; quick?: boolean; onHover?: (tint: string | null) => void }) {
   const [hot, setHot] = useState(false);
   const qc = useQueryClient();
+  // Each cover lights its own hover glow with a colour taken from its art.
+  const warm = (el: HTMLElement) => {
+    setHot(true);
+    coverTint(game.cover).then((t) => {
+      if (t) el.style.setProperty('--glow', rgb(t));
+      onHover?.(t ? rgb(t) : null);
+    });
+  };
   return (
     <Link
       to={`/game/${game.slug}`}
-      className="poster"
+      className={`poster${rank !== undefined ? ' ranked' : ''}`}
       title={game.year ? `${game.name} (${game.year})` : game.name}
-      onMouseEnter={() => { setHot(true); qc.prefetchQuery(gameQuery(game.slug)).catch(() => {}); }}
-      onFocus={() => setHot(true)}
+      onMouseEnter={(e) => { warm(e.currentTarget); qc.prefetchQuery(gameQuery(game.slug)).catch(() => {}); }}
+      onFocus={(e) => warm(e.currentTarget)}
     >
       {rank !== undefined && <span className="rank">{rank}</span>}
       <Cover id={game.cover} name={game.name} eager={eager} />
@@ -131,11 +140,11 @@ export function GameGrid({ games, cls = 'grid', ranked, titles, metaFor }: { gam
   );
 }
 
-export function Shelf({ games, metaFor }: { games: CardGame[]; metaFor?: (g: CardGame) => React.ReactNode }) {
+export function Shelf({ games, metaFor, ranked, titles }: { games: CardGame[]; metaFor?: (g: CardGame) => React.ReactNode; ranked?: boolean; titles?: boolean }) {
   useEntriesFor(games.map((g) => g.id));
   return (
-    <div className="shelf">
-      {games.map((g, i) => <Poster key={g.id} game={g} meta={metaFor?.(g)} eager={i < 7} />)}
+    <div className={`shelf${ranked ? ' ranked' : ''}`}>
+      {games.map((g, i) => <Poster key={g.id} game={g} rank={ranked ? i + 1 : undefined} title={titles} meta={metaFor?.(g)} eager={i < 7} />)}
     </div>
   );
 }

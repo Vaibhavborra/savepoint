@@ -44,12 +44,28 @@ function UserMenu() {
   );
 }
 
+// Pages that open on full-bleed art let the nav float over it until you scroll.
+function useOverArt() {
+  const { pathname } = useLocation();
+  const artPage = pathname === '/' || pathname.startsWith('/game/');
+  const [top, setTop] = useState(true);
+  useEffect(() => {
+    if (!artPage) return;
+    const h = () => setTop(window.scrollY < 24);
+    h();
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
+  }, [artPage]);
+  return artPage && top;
+}
+
 export function Nav() {
   const { session, profile } = useAuth();
   const { openSearch, openPicker, openLog } = useOverlay();
   const nav = useNavigate();
+  const over = useOverArt();
   return (
-    <header className="nav">
+    <header className={`nav${over ? ' over' : ''}`}>
       <div className="wrap">
         <Link to="/" className="brand" aria-label="Savepoint home"><Logo />Savepoint</Link>
         <nav className="nav-links" aria-label="Main">
