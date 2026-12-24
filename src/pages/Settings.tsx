@@ -272,6 +272,14 @@ function DataSection() {
     } catch (e) { toast(errMsg(e), true); } finally { setBusy(false); }
   };
   return (
+    <>
+    <section id="import">
+      <h2>Import</h2>
+      <p className="muted small">Add the games you own on Steam to your profile, sorted by how much you’ve played them.</p>
+      <div className="row wrapx" style={{ marginTop: 18 }}>
+        <Link to="/import" className="btn">Import from Steam</Link>
+      </div>
+    </section>
     <section id="data">
       <h2>Your data</h2>
       <p className="muted small">Download everything you’ve created on Savepoint.</p>
@@ -280,6 +288,7 @@ function DataSection() {
         <button className="btn" disabled={busy} onClick={() => run('csv')}><Icon name="download" />Diary (CSV)</button>
       </div>
     </section>
+    </>
   );
 }
 
@@ -321,7 +330,7 @@ function DangerSection() {
   );
 }
 
-const SECTIONS = [['profile', 'Profile'], ['account', 'Account'], ['security', 'Security'], ['data', 'Your data'], ['delete', 'Delete account']];
+const SECTIONS = [['profile', 'Profile'], ['account', 'Account'], ['security', 'Security'], ['import', 'Import'], ['data', 'Your data'], ['delete', 'Delete account']];
 
 export default function Settings() {
   useTitle('Settings');

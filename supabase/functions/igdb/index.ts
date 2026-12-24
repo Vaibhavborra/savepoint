@@ -5,6 +5,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const CLIENT_ID = Deno.env.get('TWITCH_CLIENT_ID') ?? '';
 const CLIENT_SECRET = Deno.env.get('TWITCH_CLIENT_SECRET') ?? '';
+const STEAM_KEY = Deno.env.get('STEAM_API_KEY') ?? '';
 const ALLOWED = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -20,7 +21,7 @@ const FULL = [
   'screenshots.image_id', 'artworks.image_id', 'artworks.artwork_type', 'videos.video_id', 'videos.name',
   'similar_games.name', 'similar_games.slug', 'similar_games.cover.image_id', 'similar_games.first_release_date',
   'franchises.name', 'collections.name', 'parent_game.name', 'parent_game.slug',
-  'aggregated_rating', 'aggregated_rating_count', 'alternative_names.name',
+  'aggregated_rating', 'aggregated_rating_count', 'rating', 'rating_count', 'alternative_names.name',
 ].join(',');
 
 class BadRequest extends Error {}
@@ -319,8 +320,107 @@ async function recommend(p: any) {
   return { items, seeds: names };
 }
 
+// ------------------------------------------------------------------ Steam import
+// Reads a public Steam library and matches each app to its IGDB game. Nothing is written for the
+// member here; the browser shows the matches, the member chooses, and a database function imports.
+async function steamId(input: unknown): Promise<string> {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw || raw.length > 200) throw new BadRequest('Enter your Steam profile link or ID.');
+  const m = raw.match(/steamcommunity\.com\/(profiles|id)\/([^/?#]+)/i);
+  const kind = m ? m[1].toLowerCase() : /^\d{17}$/.test(raw) ? 'profiles' : 'id';
+  const val = m ? m[2] : raw;
+  if (kind === 'profiles') {
+    if (!/^\d{17}$/.test(val)) throw new BadRequest('That Steam profile link doesn’t look right.');
+    return val;
+  }
+  if (!/^[A-Za-z0-9_-]{2,32}$/.test(val)) throw new BadRequest('That Steam profile name doesn’t look right.');
+  const r = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?key=${STEAM_KEY}&vanityurl=${encodeURIComponent(val)}`);
+  if (!r.ok) throw new Error(`Steam lookup failed (${r.status})`);
+  const j = await r.json();
+  if (j?.response?.success !== 1 || !/^\d{17}$/.test(j.response.steamid ?? '')) throw new BadRequest('We couldn’t find that Steam profile.');
+  return j.response.steamid;
+}
+
+// Steam sign-in (OpenID 2.0). The browser hands us what Steam sent back; we ask Steam to confirm it,
+// then record the verified Steam ID on the signed-in member's profile.
+async function steamLink(p: any, req: Request) {
+  const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  const { data: { user } } = await db.auth.getUser(jwt).catch(() => ({ data: { user: null } }));
+  if (!user) throw new BadRequest('Sign in to connect Steam.');
+  // Respect two-step verification: a member with an authenticator must have used it this session.
+  try {
+    const aal = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal;
+    if ((user.factors ?? []).some((f: any) => f.status === 'verified') && aal !== 'aal2') throw new BadRequest('Confirm with your authenticator app first.');
+  } catch (e) { if (e instanceof BadRequest) throw e; }
+
+  const q = p.openid;
+  if (!q || typeof q !== 'object' || Object.keys(q).length > 20) throw new BadRequest('Steam sign-in failed. Try again.');
+  const fields: Record<string, string> = {};
+  for (const [k, v] of Object.entries(q)) {
+    if (!/^openid\.[a-z_.]{1,40}$/.test(k) || typeof v !== 'string' || v.length > 2000) throw new BadRequest('Steam sign-in failed. Try again.');
+    fields[k] = v;
+  }
+  if (fields['openid.op_endpoint'] !== 'https://steamcommunity.com/openid/login') throw new BadRequest('Steam sign-in failed. Try again.');
+  if (!ALLOWED.some((o) => (fields['openid.return_to'] ?? '').startsWith(o + '/'))) throw new BadRequest('Steam sign-in failed. Try again.');
+  const m = (fields['openid.claimed_id'] ?? '').match(/^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/);
+  if (!m) throw new BadRequest('Steam sign-in failed. Try again.');
+  const check = await fetch('https://steamcommunity.com/openid/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ ...fields, 'openid.mode': 'check_authentication' }),
+  });
+  if (!check.ok || !/is_valid\s*:\s*true/.test(await check.text())) throw new BadRequest('Steam couldn’t confirm that sign-in. Try again.');
+  const { error } = await db.from('profiles').update({ steam_id: m[1], steam_linked_at: new Date().toISOString() }).eq('id', user.id);
+  if (error) {
+    if (/duplicate|unique/i.test(error.message)) throw new BadRequest('That Steam account is already connected to another Savepoint profile.');
+    throw new Error(error.message);
+  }
+  return { steamid: m[1] };
+}
+
+async function steamPersona(id: string) {
+  const r = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${STEAM_KEY}&steamids=${id}`).catch(() => null);
+  const pl = r?.ok ? (await r.json())?.response?.players?.[0] : null;
+  return pl ? { name: String(pl.personaname ?? '').slice(0, 64), avatar: /^https:\/\/avatars\.(akamai\.|cloudflare\.|fastly\.)?steamstatic\.com\//.test(pl.avatarmedium ?? '') ? pl.avatarmedium : null } : null;
+}
+
+async function steamLibrary(p: any) {
+  if (!STEAM_KEY) throw new BadRequest('Steam import isn’t switched on yet.');
+  const id = await steamId(p.profile);
+  const r = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${STEAM_KEY}&steamid=${id}&include_appinfo=1&include_played_free_games=1&format=json`);
+  if (!r.ok) throw new Error(`Steam library failed (${r.status})`);
+  const owned: any[] = (await r.json())?.response?.games ?? [];
+  if (!owned.length) throw new BadRequest('Your Steam game details are private, or the library is empty. In Steam, set Privacy settings → Game details to Public, then try again.');
+  const apps = owned.slice(0, 5000);
+  // Steam app id -> IGDB game id, 400 at a time.
+  const map = new Map<string, number>();
+  for (let i = 0; i < apps.length; i += 400) {
+    const uids = apps.slice(i, i + 400).map((a) => `"${Number(a.appid)}"`).join(',');
+    const rows = await igdb('external_games', `fields game,uid; where external_game_source = 1 & uid = (${uids}); limit 500;`)
+      .catch(() => igdb('external_games', `fields game,uid; where category = 1 & uid = (${uids}); limit 500;`));
+    for (const x of rows) if (x.game && !map.has(x.uid)) map.set(x.uid, x.game);
+  }
+  const ids = [...new Set(map.values())];
+  const games = new Map<number, any>();
+  for (let i = 0; i < ids.length; i += 500) for (const g of await byIds(ids.slice(i, i + 500))) games.set(g.id, g);
+  await remember([...games.values()]);
+  const items: any[] = [];
+  const unmatched: string[] = [];
+  for (const a of apps) {
+    const g = games.get(map.get(String(a.appid)) ?? -1);
+    if (!g) { unmatched.push(String(a.name ?? a.appid).slice(0, 120)); continue; }
+    items.push({
+      appid: a.appid, minutes: a.playtime_forever ?? 0, recent: (a.playtime_2weeks ?? 0) > 0,
+      last: a.rtime_last_played ?? 0,
+      game: { id: g.id, name: g.name, slug: g.slug, cover: g.cover ?? null, first_release_date: g.first_release_date ?? null },
+    });
+  }
+  items.sort((x, y) => y.minutes - x.minutes);
+  return { steamid: id, persona: await steamPersona(id), items, unmatched: unmatched.length, unmatchedNames: unmatched.slice(0, 40), total: apps.length };
+}
+
 // ------------------------------------------------------------------ actions
-const TTL: Record<string, number> = { search: 86400, game: 86400, games: 86400, browse: 21600, home: 10800, meta: 604800, recommend: 3600 };
+const TTL: Record<string, number> = { steam_link: 0, steam: 600, search: 86400, game: 86400, games: 86400, browse: 21600, home: 10800, meta: 604800, recommend: 3600 };
 
 async function run(action: string, p: any): Promise<unknown> {
   switch (action) {
@@ -383,6 +483,8 @@ async function run(action: string, p: any): Promise<unknown> {
     }
     case 'recommend':
       return recommend(p);
+    case 'steam':
+      return steamLibrary(p);
     default:
       throw new BadRequest('Unknown action');
   }
@@ -409,6 +511,8 @@ Deno.serve(async (req) => {
     const { action, params = {} } = JSON.parse(raw || '{}');
     if (typeof action !== 'string' || !(action in TTL)) throw new BadRequest('Unknown action');
     if (typeof params !== 'object' || params === null) throw new BadRequest('Invalid params');
+
+    if (action === 'steam_link') return new Response(JSON.stringify({ data: await steamLink(params, req) }), { headers });
 
     const key = `${action}:${await hashKey(JSON.stringify(params))}`;
     const { data: hit } = await db.from('igdb_cache').select('data').eq('key', key).gt('expires_at', new Date().toISOString()).maybeSingle();

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { addToList, createList, createLog, deleteLog, myListsBrief, searchMembers, updateLog, type LogInput } from '../lib/db';
+import { addToList, createList, createLog, deleteLog, myListsBrief, myLogsFor, searchMembers, updateLog, type LogInput } from '../lib/db';
 import { igdb, card, type CardGame } from '../lib/igdb';
 import { errMsg, today } from '../lib/format';
 import { useToast } from '../lib/toast';
@@ -76,6 +76,9 @@ function LogModal({ game, existing, onClose }: { game: LogTarget; existing?: Log
   const [spoilers, setSpoilers] = useState(existing?.spoilers ?? false);
   const [replay, setReplay] = useState(existing?.replay ?? false);
   const [platform, setPlatform] = useState(existing?.platform ?? '');
+  // One review per game per account: if another entry already carries the review, this one can't.
+  const mine = useQuery({ queryKey: ['my-logs', game.id], queryFn: () => myLogsFor(game.id) });
+  const prior = mine.data?.find((l) => l.review && l.id !== existing?.id);
   const max = 8000;
 
   const invalidate = () => {
@@ -86,7 +89,7 @@ function LogModal({ game, existing, onClose }: { game: LogTarget; existing?: Log
     mutationFn: () => {
       const input: LogInput = {
         played_on: dated ? date : null, rating, liked,
-        review: review.trim() ? review.trim() : null, spoilers: review.trim() ? spoilers : false, replay,
+        review: !prior && review.trim() ? review.trim() : null, spoilers: review.trim() ? spoilers : false, replay,
         platform: platform || null,
       };
       return existing ? updateLog(existing.id, input) : createLog(game.id, input);
@@ -128,18 +131,27 @@ function LogModal({ game, existing, onClose }: { game: LogTarget; existing?: Log
             <input className="input" type="date" style={{ width: 'auto', minHeight: 38 }} value={date} max={today()} min="1970-01-01" disabled={!dated} onChange={(e) => setDate(e.target.value)} aria-label="Date played" />
             <label className="check"><input type="checkbox" checked={replay} onChange={(e) => setReplay(e.target.checked)} />Replay</label>
           </div>
-          <textarea
-            className="textarea"
-            placeholder="Add a review…"
-            value={review}
-            maxLength={max}
-            onChange={(e) => setReview(e.target.value)}
-            aria-label="Review"
-          />
-          <div className="row wrapx" style={{ justifyContent: 'space-between', marginTop: -10 }}>
-            <label className="check"><input type="checkbox" checked={spoilers} disabled={!review.trim()} onChange={(e) => setSpoilers(e.target.checked)} />Contains spoilers</label>
-            <span className="tiny muted">{review.length.toLocaleString()} / {max.toLocaleString()}</span>
-          </div>
+          {prior ? (
+            <div className="notice">
+              <Icon name="pen" />
+              <span>You’ve already reviewed this game, and each account gets one review per game. This entry will go in your diary. <Link to={`/review/${prior.id}`} onClick={onClose} style={{ textDecoration: 'underline' }}>Edit your review</Link></span>
+            </div>
+          ) : (
+            <>
+              <textarea
+                className="textarea"
+                placeholder="Add a review…"
+                value={review}
+                maxLength={max}
+                onChange={(e) => setReview(e.target.value)}
+                aria-label="Review"
+              />
+              <div className="row wrapx" style={{ justifyContent: 'space-between', marginTop: -10 }}>
+                <label className="check"><input type="checkbox" checked={spoilers} disabled={!review.trim()} onChange={(e) => setSpoilers(e.target.checked)} />Contains spoilers</label>
+                <span className="tiny muted">{review.length.toLocaleString()} / {max.toLocaleString()}</span>
+              </div>
+            </>
+          )}
           <div className="row wrapx" style={{ gap: 24, alignItems: 'flex-end' }}>
             <div className="field"><span>Rating</span><RatingInput value={rating} onChange={setRating} /></div>
             <div className="field"><span>Like</span>

@@ -7,7 +7,7 @@ import { friendsOnGame, gameReviews, gameStats, listsWithGame, myLogsFor } from 
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 import { localDate, plural } from '../lib/format';
-import type { Game as G, Status } from '../lib/types';
+import type { Game as G, GameStats, Status } from '../lib/types';
 import { Cover, Empty, Histogram, Avatar, RatingInput, Spinner, Stars, useTitle } from '../components/ui';
 import { Shelf, useEntry, useEntryMutation, useRequireAuth } from '../components/game';
 import { ListCard, ReviewList } from '../components/cards';
@@ -24,6 +24,38 @@ function Backdrop({ g }: { g: G }) {
     <div className="backdrop">
       <img src={img(id, '1080p')!} alt="" className={ready ? 'ready' : ''} onLoad={() => setReady(true)} />
     </div>
+  );
+}
+
+// How the game is rated around the web (via IGDB) next to how Savepoint members rate it.
+function Scores({ g, s }: { g: G; s?: GameStats }) {
+  const fmt = (n: number) => n.toLocaleString();
+  const critics = g.aggregated_rating_count ? Math.round(g.aggregated_rating ?? 0) : null;
+  const players = g.rating_count ? (g.rating ?? 0) / 20 : null;
+  const ours = s && s.ratings > 0 && s.avg != null ? Number(s.avg) : null;
+  return (
+    <dl className="scores">
+      <div title="Average of professional critic reviews, out of 100. Collected by IGDB.">
+        <dt>Critics</dt>
+        <dd><b className={critics == null ? 'na' : ''}>{critics ?? 'N/A'}</b>{critics != null && <i>/100</i>}</dd>
+        <small>{critics != null ? `${fmt(g.aggregated_rating_count!)} ${g.aggregated_rating_count === 1 ? 'review' : 'reviews'}` : 'No critic reviews'}</small>
+      </div>
+      <div title="Average player rating on IGDB, shown out of 5.">
+        <dt>Players</dt>
+        <dd><b className={players == null ? 'na' : ''}>{players != null ? players.toFixed(1) : 'N/A'}</b>{players != null && <Icon name="star" className="score-star" />}</dd>
+        <small>{players != null ? `${fmt(g.rating_count!)} on IGDB` : 'No player ratings'}</small>
+      </div>
+      <div className="ours" title="Average rating from Savepoint members, out of 5.">
+        <dt>Savepoint</dt>
+        <dd><b className={ours == null ? 'na' : ''}>{ours != null ? ours.toFixed(1) : 'N/A'}</b>{ours != null && <Icon name="star" className="score-star" />}</dd>
+        <small>{ours != null ? `${fmt(s!.ratings)} ${s!.ratings === 1 ? 'rating' : 'ratings'}` : 'Not rated yet'}</small>
+      </div>
+      <div title="Times members have logged this game in their diary.">
+        <dt>Logs</dt>
+        <dd><b>{fmt(s?.logs ?? 0)}</b></dd>
+        <small>{s?.reviews ? `${fmt(s.reviews)} ${s.reviews === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</small>
+      </div>
+    </dl>
   );
 }
 
@@ -250,6 +282,7 @@ export default function Game() {
               )}
             </div>
             <div className="game-body">
+              <Scores g={g} s={s} />
               <div className="hide-desktop" style={{ marginTop: 28 }}><ActionPanel g={g} /><MyLogs g={g} /></div>
               <div className="tabs" style={{ marginTop: 28, marginBottom: 20 }}>
                 <button className={tab === 'about' ? 'active' : ''} onClick={() => setTab('about')}>About</button>

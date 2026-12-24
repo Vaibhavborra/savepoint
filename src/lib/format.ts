@@ -19,6 +19,7 @@ export const name = (p?: { display_name: string | null; username: string } | nul
 export function errMsg(e: unknown) {
   const m = (e as { message?: string })?.message ?? '';
   if (/duplicate key.*username/i.test(m)) return 'That username is taken.';
+  if (/logs_one_review/.test(m)) return 'You’ve already reviewed this game. Edit your existing review instead.';
   if (/profiles_username_check/.test(m)) return 'Usernames are 3–20 lowercase letters, numbers or underscores.';
   if (/check constraint/i.test(m)) return 'Some of that input is too long or not allowed.';
   if (/JWT|not signed in/i.test(m)) return 'Please sign in again.';

@@ -203,3 +203,8 @@ export async function exportMyData() {
   ]);
   return { exported_at: new Date().toISOString(), profile, entries, logs, lists, follows };
 }
+
+// Library import (Steam). Existing entries are left alone; returns how many games were added.
+export const importEntries = async (items: { game_id: number; status: Status }[]) =>
+  ok(await supabase.rpc('import_entries', { items, source: 'steam' })) as number;
+export const unlinkSteam = async () => { ok(await supabase.rpc('unlink_steam')); };

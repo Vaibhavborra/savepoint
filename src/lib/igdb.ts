@@ -13,7 +13,8 @@ export async function igdb<T>(action: string, params: Record<string, unknown> = 
   // Local development against a locally served edge function.
   const local = import.meta.env.DEV ? import.meta.env.VITE_FUNCTIONS_URL : undefined;
   if (local) {
-    const r = await fetch(local, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    const r = await fetch(local, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action, params }) });
     const j = await r.json();
     if (!r.ok) throw new ApiError(j.error ?? 'Game data is temporarily unavailable.');
     return j.data as T;

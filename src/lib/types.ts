@@ -10,6 +10,8 @@ export interface Game {
   total_rating_count?: number;
   aggregated_rating?: number;
   aggregated_rating_count?: number;
+  rating?: number;
+  rating_count?: number;
   summary?: string;
   storyline?: string;
   genres?: { id: number; name: string }[];
@@ -40,6 +42,7 @@ export interface Profile {
   location: string | null;
   website: string | null;
   avatar_url: string | null;
+  steam_id?: string | null;
   favorites: number[];
   onboarded: boolean;
   created_at: string;
@@ -85,5 +88,5 @@ export interface List {
   items?: { game_id: number; position: number; note: string | null; game?: GameRow }[];
 }
 
-export interface GameStats { played: number; playing: number; backlog: number; likes: number; ratings: number; avg: number | null; lists: number; hist: number[] }
+export interface GameStats { played: number; playing: number; backlog: number; likes: number; ratings: number; avg: number | null; logs?: number; reviews?: number; lists: number; hist: number[] }
 export interface ProfileStats { games: number; this_year: number; backlog: number; reviews: number; lists: number; likes: number; following: number; followers: number; hist: number[] }

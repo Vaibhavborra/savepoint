@@ -8,7 +8,7 @@ function csp(): Plugin {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://images.igdb.com https://*.supabase.co https://*.googleusercontent.com",
+    "img-src 'self' data: blob: https://images.igdb.com https://*.supabase.co https://*.googleusercontent.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://avatars.fastly.steamstatic.com",
     "font-src 'self'",
     "connect-src 'self' https://*.supabase.co https://api.pwnedpasswords.com",
     "frame-src https://www.youtube-nocookie.com",

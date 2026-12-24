@@ -17,6 +17,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const Review = lazy(() => import('./pages/Review'));
 const ForYou = lazy(() => import('./pages/ForYou'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Import = lazy(() => import('./pages/Import'));
 const ListsHome = lazy(() => import('./pages/Lists').then((m) => ({ default: m.ListsHome })));
 const ListView = lazy(() => import('./pages/Lists').then((m) => ({ default: m.ListView })));
 const ListEdit = lazy(() => import('./pages/Lists').then((m) => ({ default: m.ListEdit })));
@@ -61,6 +62,7 @@ export default function App() {
                         <Route path="activity" element={auth(<Activity />)} />
                         <Route path="for-you" element={auth(<ForYou />)} />
                         <Route path="settings" element={auth(<Settings />)} />
+                        <Route path="import" element={auth(<Import />)} />
                         <Route path="welcome" element={auth(<Welcome />)} />
                         <Route path="signin" element={<SignIn />} />
                         <Route path="signup" element={<SignUp />} />

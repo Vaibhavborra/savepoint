@@ -73,6 +73,11 @@ function Header({ p }: { p: P }) {
           <span>@{p.username}</span>
           {p.location && <span className="row" style={{ gap: 5 }}><Icon name="pin" />{p.location}</span>}
           {host && <a href={p.website!} target="_blank" rel="noopener noreferrer nofollow ugc" className="row" style={{ gap: 5 }}><Icon name="link" />{host}</a>}
+          {p.steam_id && /^\d{17}$/.test(p.steam_id) && (
+            <a href={`https://steamcommunity.com/profiles/${p.steam_id}`} target="_blank" rel="noopener noreferrer" className="steam-chip" title="Steam account, verified through Steam sign-in">
+              <Icon name="steam" />Steam<Icon name="check" className="steam-ok" />
+            </a>
+          )}
           <span>Joined {new Date(p.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
         </div>
         {p.bio && <p className="dim" style={{ marginTop: 12, maxWidth: '60ch', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.bio}</p>}

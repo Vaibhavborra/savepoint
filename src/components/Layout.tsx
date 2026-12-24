@@ -36,6 +36,7 @@ function UserMenu() {
           <Link to={`${u}/backlog`}><Icon name="backlog" className="" />Backlog</Link>
           <Link to={`${u}/lists`}><Icon name="list" className="" />Lists</Link>
           <hr />
+          <Link to="/import"><Icon name="download" className="" />Import from Steam</Link>
           <Link to="/settings"><Icon name="settings" className="" />Settings</Link>
           <button onClick={async () => { await signOut(); nav('/'); }}><Icon name="logout" className="" />Sign out</button>
         </div>
