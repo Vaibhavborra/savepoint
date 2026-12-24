@@ -1,0 +1,6 @@
+project_id = "savepoint"
+
+[functions.igdb]
+# The function is public read-only game data; it validates every input itself and
+# works with both legacy anon JWTs and new non-JWT publishable keys.
+verify_jwt = false

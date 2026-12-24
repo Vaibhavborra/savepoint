@@ -1,0 +1,354 @@
+// Savepoint game-data gateway.
+// The browser never talks to IGDB directly and never sees the Twitch secret.
+// Only a fixed set of actions with validated parameters is accepted; IGDB query text is built here.
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+const CLIENT_ID = Deno.env.get('TWITCH_CLIENT_ID') ?? '';
+const CLIENT_SECRET = Deno.env.get('TWITCH_CLIENT_SECRET') ?? '';
+const ALLOWED = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+// ------------------------------------------------------------------ helpers
+const LITE = 'name,slug,cover.image_id,first_release_date,total_rating,total_rating_count';
+const FULL = [
+  LITE, 'summary', 'storyline', 'genres.name', 'genres.id', 'themes.name', 'game_modes.name',
+  'player_perspectives.name', 'platforms.name', 'platforms.abbreviation', 'platforms.id',
+  'involved_companies.company.name', 'involved_companies.developer', 'involved_companies.publisher',
+  'screenshots.image_id', 'artworks.image_id', 'videos.video_id', 'videos.name',
+  'similar_games.name', 'similar_games.slug', 'similar_games.cover.image_id', 'similar_games.first_release_date',
+  'franchises.name', 'collections.name', 'parent_game.name', 'parent_game.slug',
+  'aggregated_rating', 'aggregated_rating_count', 'alternative_names.name',
+].join(',');
+
+class BadRequest extends Error {}
+const now = () => Math.floor(Date.now() / 1000);
+
+function cors(origin: string | null) {
+  const allow = ALLOWED.length === 0 ? '*' : origin && ALLOWED.includes(origin) ? origin : ALLOWED[0];
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+    'X-Content-Type-Options': 'nosniff',
+  };
+}
+
+// Best-effort per-IP limiter (per isolate). The cache absorbs most traffic.
+const hits = new Map<string, { n: number; t: number }>();
+function limited(ip: string) {
+  const t = Date.now();
+  const h = hits.get(ip);
+  if (!h || t - h.t > 60_000) { hits.set(ip, { n: 1, t }); return false; }
+  h.n++;
+  if (hits.size > 5000) hits.clear();
+  return h.n > 120;
+}
+
+const int = (v: unknown, min: number, max: number, fallback?: number) => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  if (!Number.isInteger(n) || n < min || n > max) {
+    if (fallback !== undefined) return fallback;
+    throw new BadRequest('Invalid number');
+  }
+  return n;
+};
+const ids = (v: unknown, max: number) => {
+  if (!Array.isArray(v) || v.length > max) throw new BadRequest('Invalid id list');
+  return [...new Set(v.map((x) => int(x, 1, 1e9)))];
+};
+// Apicalypse strings are double-quoted; strip anything that could break out of them.
+const clean = (s: unknown, max: number) => {
+  if (typeof s !== 'string') throw new BadRequest('Invalid text');
+  const t = s.normalize('NFKC').replace(/["\\;\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > max) throw new BadRequest('Invalid text');
+  return t;
+};
+
+// ------------------------------------------------------------------ IGDB access
+let token: { value: string; exp: number } | null = null;
+async function twitchToken() {
+  if (token && token.exp > now() + 60) return token.value;
+  const { data } = await db.from('igdb_cache').select('data').eq('key', 'twitch_token').gt('expires_at', new Date().toISOString()).maybeSingle();
+  if (data?.data?.value) { token = data.data; return token!.value; }
+  const r = await fetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'client_credentials' }),
+  });
+  if (!r.ok) throw new Error(`Twitch auth failed (${r.status})`);
+  const j = await r.json();
+  token = { value: j.access_token, exp: now() + j.expires_in };
+  await db.from('igdb_cache').upsert({ key: 'twitch_token', data: token, expires_at: new Date((token.exp - 300) * 1000).toISOString() });
+  return token.value;
+}
+
+let active = 0;
+const queue: (() => void)[] = [];
+async function slot() {
+  if (active < 4) { active++; return; }
+  await new Promise<void>((res) => queue.push(res));
+  active++;
+}
+function release() { active--; queue.shift()?.(); }
+
+async function call(endpoint: string, body: string) {
+  await slot();
+  try {
+    return await fetch(`https://api.igdb.com/v4/${endpoint}`, {
+      method: 'POST',
+      headers: { 'Client-ID': CLIENT_ID, Authorization: `Bearer ${await twitchToken()}`, Accept: 'application/json' },
+      body,
+    });
+  } finally {
+    release();
+  }
+}
+
+async function igdb(endpoint: string, body: string): Promise<any[]> {
+  let r = await call(endpoint, body);
+  if (r.status === 401) {
+    token = null;
+    await db.from('igdb_cache').delete().eq('key', 'twitch_token');
+    r = await call(endpoint, body);
+  } else if (r.status === 429) {
+    await new Promise((s) => setTimeout(s, 700));
+    r = await call(endpoint, body);
+  }
+  if (!r.ok) throw new Error(`IGDB ${endpoint} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return await r.json();
+}
+
+// Main games only (no DLC, bundles, ports) with a fallback for older field names.
+async function mainGames(where: string, rest: string) {
+  const variants = ['game_type = (0,4,8,9,10)', 'category = (0,4,8,9,10)', ''];
+  let last: unknown;
+  for (const v of variants) {
+    const w = [where, v, 'version_parent = null'].filter(Boolean).join(' & ');
+    try { return await igdb('games', `fields ${LITE}; where ${w}; ${rest}`); } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+// Keep a small snapshot of every game we hand out, so members can log it and lists render without IGDB.
+async function remember(games: any[]) {
+  const rows = new Map<number, any>();
+  const add = (g: any) => {
+    if (!g?.id || !g.name || !g.slug) return;
+    rows.set(g.id, {
+      id: g.id, slug: g.slug, name: String(g.name).slice(0, 300), cover_id: g.cover?.image_id ?? null,
+      year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
+      updated_at: new Date().toISOString(),
+    });
+  };
+  for (const g of games) { add(g); (g.similar_games ?? []).forEach(add); if (g.parent_game) add(g.parent_game); }
+  if (rows.size) await db.from('games').upsert([...rows.values()]);
+}
+
+async function byIds(list: number[]) {
+  if (!list.length) return [];
+  const out = await igdb('games', `fields ${LITE}; where id = (${list.join(',')}); limit ${list.length};`);
+  const order = new Map(list.map((id, i) => [id, i]));
+  return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+const YEAR = 365 * 86400;
+function filters(p: any) {
+  const f: string[] = ['cover != null'];
+  if (p.genre != null) f.push(`genres = (${int(p.genre, 1, 100000)})`);
+  if (p.platform != null) f.push(`platforms = (${int(p.platform, 1, 100000)})`);
+  if (p.year != null) {
+    const y = int(p.year, 1950, 2100);
+    f.push(`first_release_date >= ${Date.UTC(y, 0, 1) / 1000} & first_release_date < ${Date.UTC(y + 1, 0, 1) / 1000}`);
+  } else if (p.decade != null) {
+    const d = int(p.decade, 1950, 2100);
+    f.push(`first_release_date >= ${Date.UTC(d, 0, 1) / 1000} & first_release_date < ${Date.UTC(d + 10, 0, 1) / 1000}`);
+  }
+  return f;
+}
+
+async function browse(p: any) {
+  const sort = ['trending', 'popular', 'top', 'new', 'upcoming', 'name'].includes(p.sort) ? p.sort : 'popular';
+  const page = int(p.page ?? 0, 0, 200);
+  const limit = 36;
+  const offset = page * limit;
+  const f = filters(p);
+  const narrowed = f.length > 1;
+
+  if (sort === 'trending' && !narrowed) {
+    try {
+      const pop = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = 1; sort value desc; limit ${limit}; offset ${offset};`);
+      const list = await byIds(pop.map((x) => x.game_id));
+      if (list.length) return list;
+    } catch { /* fall through to hype-based trending */ }
+  }
+  const t = now();
+  switch (sort) {
+    case 'trending':
+      return mainGames([...f, `first_release_date > ${t - YEAR}`, `first_release_date < ${t}`, 'total_rating_count > 2'].join(' & '),
+        `sort total_rating_count desc; limit ${limit}; offset ${offset};`);
+    case 'top':
+      return mainGames([...f, `total_rating_count >= ${narrowed ? 25 : 150}`].join(' & '), `sort total_rating desc; limit ${limit}; offset ${offset};`);
+    case 'new':
+      return mainGames([...f, `first_release_date < ${t}`, `first_release_date > ${t - YEAR}`, '(hypes > 2 | total_rating_count > 2)'].join(' & '),
+        `sort first_release_date desc; limit ${limit}; offset ${offset};`);
+    case 'upcoming':
+      return mainGames([...f, `first_release_date > ${t}`].join(' & '), `sort hypes desc; limit ${limit}; offset ${offset};`);
+    case 'name':
+      return mainGames([...f, 'total_rating_count > 0'].join(' & '), `sort name asc; limit ${limit}; offset ${offset};`);
+    default:
+      return mainGames([...f, 'total_rating_count > 0'].join(' & '), `sort total_rating_count desc; limit ${limit}; offset ${offset};`);
+  }
+}
+
+// Content-based recommendations: games IGDB marks as similar to the ones you love,
+// weighted by how much you love them, then boosted by shared genres/themes and quality.
+async function recommend(p: any) {
+  if (!Array.isArray(p.seeds) || p.seeds.length > 60) throw new BadRequest('Invalid seeds');
+  const seeds = p.seeds.map((s: any) => ({ id: int(s?.id, 1, 1e9), w: Math.min(Math.max(Number(s?.w) || 1, 0.1), 5) }));
+  const exclude = new Set(ids(p.exclude ?? [], 3000));
+  if (!seeds.length) return { items: [] };
+  const seedGames = await igdb('games', `fields name,slug,cover.image_id,genres,themes,similar_games,franchises; where id = (${seeds.map((s: any) => s.id).join(',')}); limit 60;`);
+  const weight = new Map(seeds.map((s: any) => [s.id, s.w]));
+  const genreW = new Map<number, number>(), themeW = new Map<number, number>();
+  const cand = new Map<number, { score: number; because: Set<number> }>();
+  for (const g of seedGames) {
+    const w = weight.get(g.id) ?? 1;
+    (g.genres ?? []).forEach((x: number) => genreW.set(x, (genreW.get(x) ?? 0) + w));
+    (g.themes ?? []).forEach((x: number) => themeW.set(x, (themeW.get(x) ?? 0) + w));
+    for (const s of g.similar_games ?? []) {
+      if (exclude.has(s) || weight.has(s)) continue;
+      const c = cand.get(s) ?? { score: 0, because: new Set<number>() };
+      c.score += 3 * w; c.because.add(g.id); cand.set(s, c);
+    }
+  }
+  // Broaden with highly rated games that match the member's strongest genres and themes.
+  const topGenres = [...genreW.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
+  const topThemes = [...themeW.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
+  if (topGenres.length) {
+    const extra = await mainGames(
+      [`genres = (${topGenres.join(',')})`, topThemes.length ? `themes = (${topThemes.join(',')})` : '', 'total_rating_count >= 40', 'cover != null'].filter(Boolean).join(' & '),
+      'sort total_rating desc; limit 60;').catch(() => []);
+    for (const g of extra) if (!exclude.has(g.id) && !weight.has(g.id) && !cand.has(g.id)) cand.set(g.id, { score: 1, because: new Set() });
+  }
+  const pool = [...cand.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, 150).map((x) => x[0]);
+  if (!pool.length) return { items: [] };
+  const details = await igdb('games', `fields ${LITE},genres,themes; where id = (${pool.join(',')}); limit 150;`);
+  const items = details.map((g) => {
+    const c = cand.get(g.id)!;
+    const overlap = (g.genres ?? []).reduce((s: number, x: number) => s + (genreW.get(x) ?? 0), 0) * 0.35
+      + (g.themes ?? []).reduce((s: number, x: number) => s + (themeW.get(x) ?? 0), 0) * 0.25;
+    const quality = ((g.total_rating ?? 60) - 60) / 20 + Math.log10(1 + (g.total_rating_count ?? 0)) * 0.6;
+    return { game: { id: g.id, name: g.name, slug: g.slug, cover: g.cover, first_release_date: g.first_release_date, total_rating: g.total_rating, total_rating_count: g.total_rating_count },
+      score: c.score + overlap + quality, because: [...c.because].slice(0, 3) };
+  }).filter((x) => x.game.cover).sort((a, b) => b.score - a.score).slice(0, 60);
+  await remember(items.map((x) => x.game));
+  const names = Object.fromEntries(seedGames.map((g) => [g.id, { name: g.name, slug: g.slug }]));
+  return { items, seeds: names };
+}
+
+// ------------------------------------------------------------------ actions
+const TTL: Record<string, number> = { search: 86400, game: 86400, games: 86400, browse: 21600, home: 10800, meta: 604800, recommend: 3600 };
+
+async function run(action: string, p: any): Promise<unknown> {
+  switch (action) {
+    case 'search': {
+      const q = clean(p.q, 100);
+      const limit = int(p.limit ?? 20, 1, 50, 20);
+      const offset = int(p.offset ?? 0, 0, 2000, 0);
+      const out = await igdb('games', `search "${q}"; fields ${LITE},platforms.abbreviation,parent_game.name,version_parent; limit ${limit}; offset ${offset};`);
+      // Main titles first, then editions, preserving relevance order inside each group.
+      out.sort((a, b) => Number(!!a.version_parent) - Number(!!b.version_parent));
+      await remember(out);
+      return out;
+    }
+    case 'game': {
+      const where = p.id != null ? `id = ${int(p.id, 1, 1e9)}` : (() => {
+        if (typeof p.slug !== 'string' || !/^[a-z0-9-]{1,160}$/.test(p.slug)) throw new BadRequest('Invalid slug');
+        return `slug = "${p.slug}"`;
+      })();
+      const [g] = await igdb('games', `fields ${FULL}; where ${where}; limit 1;`);
+      if (!g) return null;
+      await remember([g]);
+      return g;
+    }
+    case 'games': {
+      const list = ids(p.ids, 100);
+      const out = await byIds(list);
+      await remember(out);
+      return out;
+    }
+    case 'browse': {
+      const out = await browse(p);
+      await remember(out);
+      return out;
+    }
+    case 'home': {
+      const t = now();
+      const [trending, top, upcoming, recent] = await Promise.all([
+        browse({ sort: 'trending' }),
+        mainGames('total_rating_count >= 300 & cover != null', 'sort total_rating desc; limit 24;'),
+        mainGames(`first_release_date > ${t} & cover != null`, 'sort hypes desc; limit 18;'),
+        mainGames(`first_release_date < ${t} & first_release_date > ${t - 120 * 86400} & cover != null & (hypes > 5 | total_rating_count > 5)`, 'sort hypes desc; limit 18;'),
+      ]);
+      // A wide piece of art for the landing page, from the top trending games that have one.
+      const art = await igdb('artworks', `fields image_id,game.name,game.slug; where game = (${trending.slice(0, 12).map((g) => g.id).join(',') || 0}) & width >= 1600; limit 12;`).catch(() => []);
+      const all = [...trending, ...top, ...upcoming, ...recent];
+      await remember(all);
+      return { trending, top, upcoming, recent, art };
+    }
+    case 'meta': {
+      const [genres, platforms] = await Promise.all([
+        igdb('genres', 'fields name,slug; sort name asc; limit 100;'),
+        igdb('platforms', 'fields name,abbreviation,generation,platform_family; where category = (1,5,6) | generation != null; sort name asc; limit 500;')
+          .catch(() => igdb('platforms', 'fields name,abbreviation,generation; sort name asc; limit 500;')),
+      ]);
+      return { genres, platforms };
+    }
+    case 'recommend':
+      return recommend(p);
+    default:
+      throw new BadRequest('Unknown action');
+  }
+}
+
+async function hashKey(s: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get('origin');
+  const headers = { ...cors(origin), 'Content-Type': 'application/json' };
+  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
+  if (ALLOWED.length && origin && !ALLOWED.includes(origin)) return new Response(JSON.stringify({ error: 'Origin not allowed' }), { status: 403, headers });
+
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  if (limited(ip)) return new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429, headers: { ...headers, 'Retry-After': '30' } });
+
+  try {
+    const raw = await req.text();
+    if (raw.length > 64_000) throw new BadRequest('Request too large');
+    const { action, params = {} } = JSON.parse(raw || '{}');
+    if (typeof action !== 'string' || !(action in TTL)) throw new BadRequest('Unknown action');
+    if (typeof params !== 'object' || params === null) throw new BadRequest('Invalid params');
+
+    const key = `${action}:${await hashKey(JSON.stringify(params))}`;
+    const { data: hit } = await db.from('igdb_cache').select('data').eq('key', key).gt('expires_at', new Date().toISOString()).maybeSingle();
+    if (hit) return new Response(JSON.stringify({ data: hit.data }), { headers: { ...headers, 'X-Cache': 'hit' } });
+
+    const data = await run(action, params);
+    await db.from('igdb_cache').upsert({ key, data: data ?? null, expires_at: new Date(Date.now() + TTL[action] * 1000).toISOString() });
+    return new Response(JSON.stringify({ data }), { headers });
+  } catch (e) {
+    if (e instanceof BadRequest || e instanceof SyntaxError) {
+      return new Response(JSON.stringify({ error: e.message }), { status: 400, headers });
+    }
+    console.error(e);
+    return new Response(JSON.stringify({ error: 'Game data is temporarily unavailable.' }), { status: 502, headers });
+  }
+});
