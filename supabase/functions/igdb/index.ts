@@ -180,7 +180,7 @@ async function browse(p: any) {
 
   if (sort === 'trending' && !narrowed) {
     try {
-      const pop = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = 1; sort value desc; limit ${limit}; offset ${offset};`);
+      const pop = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = 3; sort value desc; limit ${limit}; offset ${offset};`);
       const list = await byIds(pop.map((x) => x.game_id));
       if (list.length) return list;
     } catch { /* fall through to hype-based trending */ }
@@ -261,7 +261,8 @@ async function run(action: string, p: any): Promise<unknown> {
       const offset = int(p.offset ?? 0, 0, 2000, 0);
       const out = await igdb('games', `search "${q}"; fields ${LITE},platforms.abbreviation,parent_game.name,version_parent; limit ${limit}; offset ${offset};`);
       // Main titles first, then editions, preserving relevance order inside each group.
-      out.sort((a, b) => Number(!!a.version_parent) - Number(!!b.version_parent));
+      const side = (g: any) => Number(!!(g.version_parent || g.parent_game));
+      out.sort((a, b) => side(a) - side(b));
       await remember(out);
       return out;
     }
