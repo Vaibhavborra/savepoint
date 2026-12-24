@@ -148,7 +148,7 @@ export function Footer() {
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
         </nav>
-        <div className="tiny">Game data from <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>IGDB</a>.</div>
+        <div className="tiny">Game data and images from <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>IGDB</a>. Game art belongs to its publishers. Not affiliated with Valve or any publisher.</div>
       </div>
     </footer>
   );

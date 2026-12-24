@@ -182,6 +182,7 @@ function Reviews({ g }: { g: G }) {
 
 function Media({ g }: { g: G }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   const video = g.videos?.find((v) => /trailer/i.test(v.name ?? '')) ?? g.videos?.[0];
   const shots = [...(g.screenshots ?? []), ...(g.artworks ?? [])].slice(0, 12);
   if (!video && !shots.length) return null;
@@ -190,7 +191,16 @@ function Media({ g }: { g: G }) {
       <div className="section-head"><h2>Media</h2></div>
       {video && /^[\w-]{6,20}$/.test(video.video_id) && (
         <div className="video" style={{ marginBottom: 12 }}>
-          <iframe src={`https://www.youtube-nocookie.com/embed/${video.video_id}`} title={video.name ?? 'Trailer'} loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" />
+          {playing ? (
+            <iframe src={`https://www.youtube-nocookie.com/embed/${video.video_id}?autoplay=1`} title={video.name ?? 'Trailer'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" />
+          ) : (
+            // Nothing is loaded from YouTube until the visitor asks for it.
+            <button className="video-facade" onClick={() => setPlaying(true)} aria-label={`Play ${video.name ?? 'trailer'} (loads YouTube)`}>
+              {shots[0] && <img src={img(shots[0].image_id, 'screenshot_big')!} alt="" loading="lazy" />}
+              <span className="video-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M8 5.5v13l11-6.5z" fill="currentColor" /></svg></span>
+              <span className="video-note">Plays from YouTube</span>
+            </button>
+          )}
         </div>
       )}
       <div className="shots">
