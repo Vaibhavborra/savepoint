@@ -376,6 +376,9 @@ kbd { font: 600 11px var(--font); padding: 2px 7px; border-radius: 5px; border: 
   .feature-logo, .showcase.compact .feature-logo { justify-content: flex-start; height: auto; min-height: 64px; max-height: 84px; }
   .feature-logo img { object-position: left bottom; max-height: 84px; }
   .feature-name { font-size: 28px; }
+  /* phones: art stays up top and fades out before the text, so bright key art never fights the copy */
+  .showcase-slide { bottom: auto; height: 70vh; -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%); mask-image: linear-gradient(to bottom, #000 30%, transparent 100%); }
+  .showcase::before { background: linear-gradient(to bottom, rgb(12 14 18 / 0.35) 0%, rgb(12 14 18 / 0.1) 18%, rgb(12 14 18 / 0.75) 40%, rgb(12 14 18 / 0.96) 58%, var(--bg) 75%); -webkit-mask-image: none; mask-image: none; }
 }
 
 /* ============================================================ release calendar */
