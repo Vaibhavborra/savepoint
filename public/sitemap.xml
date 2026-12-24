@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://playlogue.github.io/</loc><priority>1.0</priority></url>
-  <url><loc>https://playlogue.github.io/about</loc></url>
-  <url><loc>https://playlogue.github.io/games</loc></url>
+  <url><loc>https://playlogue.github.io/about/</loc></url>
+  <url><loc>https://playlogue.github.io/games/</loc></url>
+  <url><loc>https://playlogue.github.io/lists/</loc></url>
+  <url><loc>https://playlogue.github.io/members/</loc></url>
+  <url><loc>https://playlogue.github.io/reviews/</loc></url>
+  <url><loc>https://playlogue.github.io/privacy/</loc></url>
+  <url><loc>https://playlogue.github.io/terms/</loc></url>
 </urlset>
