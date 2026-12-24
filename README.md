@@ -9,7 +9,7 @@ Log every game you play, rate and review it, and find your next favourite.
 
 ### [playlogue.github.io](https://playlogue.github.io)
 
-<img src="docs/home.png" alt="Playlogue home page with a rotating showcase of trending games" width="100%" />
+<img src="docs/home.jpg" alt="Playlogue home page with a rotating showcase of trending games" width="100%" />
 
 </div>
 
@@ -25,9 +25,9 @@ Log every game you play, rate and review it, and find your next favourite.
 - **Colour from the art.** Every page takes its accent colour from the cover art on screen.
 
 <p align="center">
-  <img src="docs/game.png" alt="A game page with critic, player and member scores" width="72%" />
+  <img src="docs/game.jpg" alt="A game page with critic, player and member scores" width="72%" />
   &nbsp;
-  <img src="docs/mobile.png" alt="Playlogue on a phone" width="22%" />
+  <img src="docs/mobile.jpg" alt="Playlogue on a phone" width="22%" />
 </p>
 
 ## Security
