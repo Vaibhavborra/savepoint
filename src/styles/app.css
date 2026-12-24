@@ -1,4 +1,4 @@
-/* Savepoint
+/* Playlogue
    The chrome is quiet graphite; colour comes from the games themselves. `--tint` is an RGB triplet
    that pages set from the art on screen (see lib/color.ts), so focus rings, the brand mark,
    ambient light and hover glows all take on the colour of whatever you're looking at. */
@@ -465,7 +465,7 @@ kbd { font: 600 11px var(--font); padding: 2px 7px; border-radius: 5px; border: 
   .game-title { font-size: 30px; }
 }
 
-/* scores: the web's verdict beside Savepoint's */
+/* scores: the web's verdict beside Playlogue's */
 .scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 26px 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: rgb(12 14 18 / 0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); overflow: hidden; }
 .scores > div { display: grid; align-content: start; gap: 6px; padding: 14px 16px 15px; min-width: 0; }
 .scores > div + div { border-left: 1px solid var(--line); }

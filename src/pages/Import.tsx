@@ -135,7 +135,7 @@ export default function Import() {
           <div className="mark"><Icon name="steam" /></div>
           <div>
             <h2>Connect your Steam account</h2>
-            <p>Sign in on Steam’s own page to add a Steam link to your profile and bring in your library. Savepoint never sees your Steam password.</p>
+            <p>Sign in on Steam’s own page to add a Steam link to your profile and bring in your library. Playlogue never sees your Steam password.</p>
           </div>
           <div className="actions">
             <button className="btn steam lg" disabled={link.isPending} onClick={startSteamSignIn}><Icon name="steam" />{link.isPending ? 'Connecting…' : 'Sign in through Steam'}</button>

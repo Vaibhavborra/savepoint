@@ -1,6 +1,6 @@
-# Savepoint setup
+# Playlogue setup
 
-Savepoint is a static React site (hosted free on GitHub Pages) backed by Supabase (database, sign-in, file storage) and IGDB (game data). Every service here has a free tier that covers a site this size, so there's no monthly bill.
+Playlogue is a static React site (hosted free on GitHub Pages) backed by Supabase (database, sign-in, file storage) and IGDB (game data). Every service here has a free tier that covers a site this size, so there's no monthly bill.
 
 ## 1. Create the accounts (about 10 minutes)
 
@@ -22,11 +22,11 @@ It creates the database tables and security rules, deploys the game-data functio
 ## 3. Finish sign-in settings in the Supabase dashboard
 
 **Authentication > URL Configuration**
-- Site URL: `https://<your-github-username>.github.io/savepoint/`
-- Redirect URLs: `https://<your-github-username>.github.io/savepoint/**`
+- Site URL: `https://<your-github-username>.github.io/`
+- Redirect URLs: `https://<your-github-username>.github.io/**`
 
 **Google sign-in** (Authentication > Sign In / Providers > Google)
-1. In Google Cloud Console, create a project, then *APIs & Services > OAuth consent screen*: External, app name Savepoint, with your privacy page `…/savepoint/privacy`. Publish it.
+1. In Google Cloud Console, create a project, then *APIs & Services > OAuth consent screen*: External, app name Playlogue, with your privacy page `…/privacy`. Publish it.
 2. *Credentials > Create credentials > OAuth client ID > Web application*. Authorised redirect URI: the **Callback URL** shown on the Supabase Google provider page (`https://<ref>.supabase.co/auth/v1/callback`).
 3. Paste the Client ID and Client Secret into Supabase and enable Google.
 

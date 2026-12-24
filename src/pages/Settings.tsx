@@ -262,11 +262,11 @@ function DataSection() {
     setBusy(true);
     try {
       const d = await exportMyData();
-      if (kind === 'json') download('savepoint-export.json', JSON.stringify(d, null, 2), 'application/json');
+      if (kind === 'json') download('playlogue-export.json', JSON.stringify(d, null, 2), 'application/json');
       else {
         const rows = (d.logs as { game?: { name: string; year: number | null }; played_on: string | null; rating: number | null; liked: boolean; replay: boolean; platform: string | null; review: string | null; created_at: string }[])
           .map((l) => [l.game?.name, l.game?.year, l.played_on, l.rating != null ? l.rating / 2 : '', l.liked, l.replay, l.platform, l.review, l.created_at].map(csvCell).join(','));
-        download('savepoint-diary.csv', ['Name,Year,Played on,Rating,Liked,Replay,Platform,Review,Logged at', ...rows].join('\n'), 'text/csv');
+        download('playlogue-diary.csv', ['Name,Year,Played on,Rating,Liked,Replay,Platform,Review,Logged at', ...rows].join('\n'), 'text/csv');
       }
       toast('Export ready');
     } catch (e) { toast(errMsg(e), true); } finally { setBusy(false); }
@@ -282,7 +282,7 @@ function DataSection() {
     </section>
     <section id="data">
       <h2>Your data</h2>
-      <p className="muted small">Download everything you’ve created on Savepoint.</p>
+      <p className="muted small">Download everything you’ve created on Playlogue.</p>
       <div className="row wrapx" style={{ marginTop: 18 }}>
         <button className="btn" disabled={busy} onClick={() => run('json')}><Icon name="download" />Everything (JSON)</button>
         <button className="btn" disabled={busy} onClick={() => run('csv')}><Icon name="download" />Diary (CSV)</button>

@@ -203,7 +203,7 @@ export function SignUp() {
           <span>Username</span>
           <input className="input" required value={username} maxLength={20} autoComplete="username" onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} />
           <span className="hint" style={valid && free.data === false ? { color: 'var(--accent-2)' } : valid && free.data ? { color: 'var(--ok)' } : undefined}>
-            {!username ? 'Lowercase letters, numbers and underscores.' : !valid ? '3–20 characters.' : free.isFetching ? 'Checking…' : free.data ? `savepoint/u/${u} is yours` : 'That username is taken.'}
+            {!username ? 'Lowercase letters, numbers and underscores.' : !valid ? '3–20 characters.' : free.isFetching ? 'Checking…' : free.data ? `playlogue/u/${u} is yours` : 'That username is taken.'}
           </span>
         </label>
         <label className="field"><span>Email</span><input className="input" type="email" required autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -317,7 +317,7 @@ export function Mfa() {
         await refresh();
         nav(next, { replace: true });
       }}>
-        <div><Icon name="shield" /><h1 className="h1" style={{ marginTop: 10 }}>Enter your code</h1><p className="dim" style={{ marginTop: 6 }}>Open your authenticator app and enter the 6-digit code for Savepoint.</p></div>
+        <div><Icon name="shield" /><h1 className="h1" style={{ marginTop: 10 }}>Enter your code</h1><p className="dim" style={{ marginTop: 6 }}>Open your authenticator app and enter the 6-digit code for Playlogue.</p></div>
         <input className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(e) => setCode(e.target.value)} style={{ fontSize: 26, letterSpacing: '0.3em', textAlign: 'center' }} autoFocus aria-label="Six-digit code" />
         {error && <p className="error-text" role="alert">{error}</p>}
         <button className="btn primary lg block" disabled={busy}>{busy ? 'Checking…' : 'Verify'}</button>
@@ -354,7 +354,7 @@ export function Welcome() {
           nav(next === '/welcome' ? '/' : next, { replace: true });
         } catch (er) { setError(errMsg(er)); } finally { setBusy(false); }
       }}>
-        <div><h1 className="h1">Welcome to Savepoint</h1><p className="dim" style={{ marginTop: 8 }}>Choose how you’ll appear to other members. You can change this later.</p></div>
+        <div><h1 className="h1">Welcome to Playlogue</h1><p className="dim" style={{ marginTop: 8 }}>Choose how you’ll appear to other members. You can change this later.</p></div>
         <label className="field">
           <span>Username</span>
           <input className="input" required value={username} maxLength={20} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} />

@@ -184,5 +184,5 @@ export function useInView<T extends Element>(cb: () => void, enabled = true) {
 }
 
 export function useTitle(t?: string | null) {
-  useEffect(() => { document.title = t ? `${t} · Savepoint` : 'Savepoint'; }, [t]);
+  useEffect(() => { document.title = t ? `${t} · Playlogue` : 'Playlogue · A social diary for video games'; }, [t]);
 }

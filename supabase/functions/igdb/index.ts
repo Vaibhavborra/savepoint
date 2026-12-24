@@ -1,4 +1,4 @@
-// Savepoint game-data gateway.
+// Playlogue game-data gateway.
 // The browser never talks to IGDB directly and never sees the Twitch secret.
 // Only a fixed set of actions with validated parameters is accepted; IGDB query text is built here.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -372,7 +372,7 @@ async function steamLink(p: any, req: Request) {
   if (!check.ok || !/is_valid\s*:\s*true/.test(await check.text())) throw new BadRequest('Steam couldn’t confirm that sign-in. Try again.');
   const { error } = await db.from('profiles').update({ steam_id: m[1], steam_linked_at: new Date().toISOString() }).eq('id', user.id);
   if (error) {
-    if (/duplicate|unique/i.test(error.message)) throw new BadRequest('That Steam account is already connected to another Savepoint profile.');
+    if (/duplicate|unique/i.test(error.message)) throw new BadRequest('That Steam account is already connected to another Playlogue profile.');
     throw new Error(error.message);
   }
   return { steamid: m[1] };

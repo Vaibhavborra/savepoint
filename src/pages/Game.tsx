@@ -27,7 +27,7 @@ function Backdrop({ g }: { g: G }) {
   );
 }
 
-// How the game is rated around the web (via IGDB) next to how Savepoint members rate it.
+// How the game is rated around the web (via IGDB) next to how Playlogue members rate it.
 function Scores({ g, s }: { g: G; s?: GameStats }) {
   const fmt = (n: number) => n.toLocaleString();
   const critics = g.aggregated_rating_count ? Math.round(g.aggregated_rating ?? 0) : null;
@@ -45,8 +45,8 @@ function Scores({ g, s }: { g: G; s?: GameStats }) {
         <dd><b className={players == null ? 'na' : ''}>{players != null ? players.toFixed(1) : 'N/A'}</b>{players != null && <Icon name="star" className="score-star" />}</dd>
         <small>{players != null ? `${fmt(g.rating_count!)} on IGDB` : 'No player ratings'}</small>
       </div>
-      <div className="ours" title="Average rating from Savepoint members, out of 5.">
-        <dt>Savepoint</dt>
+      <div className="ours" title="Average rating from Playlogue members, out of 5.">
+        <dt>Playlogue</dt>
         <dd><b className={ours == null ? 'na' : ''}>{ours != null ? ours.toFixed(1) : 'N/A'}</b>{ours != null && <Icon name="star" className="score-star" />}</dd>
         <small>{ours != null ? `${fmt(s!.ratings)} ${s!.ratings === 1 ? 'rating' : 'ratings'}` : 'Not rated yet'}</small>
       </div>

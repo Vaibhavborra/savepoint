@@ -9,7 +9,7 @@ if (MOCK) import('./mock').then((m) => { mockImg = m.mockImg; });
 
 export async function igdb<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
   if (MOCK) { const m = await import('./mock'); mockImg = m.mockImg; await new Promise((r) => setTimeout(r, 150)); return m.mockIgdb(action, params) as T; }
-  if (!configured) throw new ApiError('Savepoint is not connected to its backend yet.');
+  if (!configured) throw new ApiError('Playlogue is not connected to its backend yet.');
   // Local development against a locally served edge function.
   const local = import.meta.env.DEV ? import.meta.env.VITE_FUNCTIONS_URL : undefined;
   if (local) {

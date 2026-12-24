@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://playlogue.github.io/sitemap.xml

@@ -288,7 +288,7 @@ export default function Home() {
 function CommunityShelf({ ids }: { ids: number[] }) {
   const q = useQuery({ queryKey: ['games', ids.join(',')], queryFn: () => igdb<Game[]>('games', { ids }), staleTime: 600_000 });
   if (!q.data?.length) return null;
-  return <Section title="Popular on Savepoint" sub="What members logged most this week."><Shelf games={q.data.map(card)} /></Section>;
+  return <Section title="Popular on Playlogue" sub="What members logged most this week."><Shelf games={q.data.map(card)} /></Section>;
 }
 
 function FriendsShelf() {

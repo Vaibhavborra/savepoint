@@ -68,7 +68,7 @@ export function Nav() {
   return (
     <header className={`nav${over ? ' over' : ''}`}>
       <div className="wrap">
-        <Link to="/" className="brand" aria-label="Savepoint home"><Logo />Savepoint</Link>
+        <Link to="/" className="brand" aria-label="Playlogue home"><Logo />Playlogue</Link>
         <nav className="nav-links" aria-label="Main">
           <NavLink to="/games">Games</NavLink>
           <NavLink to="/lists">Lists</NavLink>
@@ -138,7 +138,7 @@ export function Footer() {
     <footer className="footer">
       <div className="wrap">
         <div className="row" style={{ gap: 10 }}>
-          <span className="brand" style={{ fontSize: 17 }}><Logo />Savepoint</span>
+          <span className="brand" style={{ fontSize: 17 }}><Logo />Playlogue</span>
         </div>
         <nav aria-label="Footer">
           <Link to="/about">About</Link>

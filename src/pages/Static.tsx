@@ -6,8 +6,8 @@ export function About() {
   useTitle('About');
   return (
     <div className="wrap page narrow legal">
-      <h1 className="h1">About Savepoint</h1>
-      <p className="prose serif" style={{ marginTop: 20 }}>Savepoint is a social diary for video games. Keep a record of everything you play, say what you thought, keep track of what you want to play next, and find people whose taste you trust.</p>
+      <h1 className="h1">About Playlogue</h1>
+      <p className="prose serif" style={{ marginTop: 20 }}>Playlogue is a social diary for video games. Keep a record of everything you play, say what you thought, keep track of what you want to play next, and find people whose taste you trust.</p>
       <h2>Every game</h2>
       <p>Game information comes from IGDB, a community-maintained database covering several hundred thousand titles across every platform, from current releases back to the earliest arcade and home computer games. If a game exists, it should be here.</p>
       <h2>How recommendations work</h2>
@@ -23,7 +23,7 @@ export function Privacy() {
   return (
     <div className="wrap page narrow legal">
       <h1 className="h1">Privacy policy</h1>
-      <p className="muted" style={{ marginTop: 8 }}>Plain-language summary of what Savepoint stores and why.</p>
+      <p className="muted" style={{ marginTop: 8 }}>Plain-language summary of what Playlogue stores and why.</p>
       <h2>What we store</h2>
       <p>Your email address and sign-in details (held by our authentication provider), the profile details you choose to add, and the activity you create: games you mark, ratings, diary entries, reviews, lists, follows, likes and replies. If you sign in with Google we receive your name, email and profile picture from Google.</p>
       <h2>What is public</h2>
@@ -46,11 +46,11 @@ export function Terms() {
       <h2>Be decent</h2>
       <p>Don’t post anything illegal, hateful, harassing, sexually explicit, or that reveals other people’s personal information. Mark spoilers. Don’t impersonate anyone, spam, or try to break or overload the service.</p>
       <h2>Your content</h2>
-      <p>You own what you write. By posting it publicly you let Savepoint display it on the site. You can delete it whenever you like.</p>
+      <p>You own what you write. By posting it publicly you let Playlogue display it on the site. You can delete it whenever you like.</p>
       <h2>Moderation</h2>
       <p>Anyone can report a review, reply, list or profile. Content that breaks these terms may be removed and accounts may be suspended.</p>
       <h2>No warranty</h2>
-      <p>Savepoint is provided as is. Game information comes from IGDB and may contain mistakes.</p>
+      <p>Playlogue is provided as is. Game information comes from IGDB and may contain mistakes.</p>
     </div>
   );
 }
@@ -69,7 +69,7 @@ export function NotFound() {
 export function Setup() {
   return (
     <div className="wrap page narrow">
-      <div className="notice"><Icon name="settings" /><div><b>Savepoint isn’t connected to its backend yet.</b><p style={{ marginTop: 6 }}>Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> and rebuild. See SETUP.md in the repository.</p></div></div>
+      <div className="notice"><Icon name="settings" /><div><b>Playlogue isn’t connected to its backend yet.</b><p style={{ marginTop: 6 }}>Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> and rebuild. See SETUP.md in the repository.</p></div></div>
     </div>
   );
 }
